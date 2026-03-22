@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Admin Panel</title>
+    <meta charset="UTF-8">
+    <style>
+        body { font-family: Arial; background: #0F172A; color: white; padding: 20px; }
+        .container { max-width: 1000px; margin: 0 auto; }
+        .header { background: #1E293B; padding: 15px; border-radius: 12px; margin-bottom: 20px; }
+        .main { display: flex; gap: 20px; }
+        .user-list { width: 280px; background: #1E293B; border-radius: 12px; height: 500px; overflow-y: auto; }
+        .user-item { padding: 12px; border-bottom: 1px solid #334155; cursor: pointer; }
+        .user-item:hover { background: #334155; }
+        .chat-area { flex: 1; background: #1E293B; border-radius: 12px; display: flex; flex-direction: column; height: 500px; }
+        .messages { flex: 1; overflow-y: auto; padding: 15px; }
+        .message { margin-bottom: 10px; }
+        .user-message { text-align: right; }
+        .admin-message { text-align: left; }
+        .bubble { display: inline-block; padding: 8px 12px; border-radius: 18px; max-width: 70%; }
+        .user-message .bubble { background: #3B82F6; }
+        .admin-message .bubble { background: #334155; }
+        .input-area { display: flex; padding: 10px; border-top: 1px solid #334155; }
+        .input-area input { flex: 1; padding: 10px; border-radius: 20px; border: none; background: #0F172A; color: white; }
+        .input-area button { margin-left: 10px; padding: 10px 20px; background: #3B82F6; border: none; border-radius: 20px; color: white; cursor: pointer; }
+        .time { font-size: 10px; color: #94A3B8; margin-top: 4px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header"><h2>📱 Admin Chat Panel</h2></div>
+        <div class="main">
+            <div class="user-list"><div id="userList">Loading...</div></div>
+            <div class="chat-area">
+                <div class="messages" id="messages">Select a user</div>
+                <div class="input-area">
+                    <input type="text" id="msgInput" placeholder="Type message..." onkeypress="if(event.key=='Enter')send()">
+                    <button onclick="send()">Send</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+        const API_URL = 'https://chat-api.你的worker.workers.dev/api';
+        let currentUser = null;
+        
+        async function loadUsers() {
+            try {
+                let res = await fetch(API_URL + '/users');
+                let users = await res.json();
+                let html = '<div style="padding:10px;font-weight:bold;">Users</div>';
+                if(users.length===0) html += '<div style="padding:10px;">No users</div>';
+                else users.forEach(u => { html += `<div class="user-item" onclick="selectUser('${u}')">${u.substring(0,20)}</div>`; });
+                document.getElementById('userList').innerHTML = html;
+            } catch(e) { console.log(e); }
+        }
+        
+        async function selectUser(userId) {
+            currentUser = userId;
+            await loadMessages();
+            setInterval(async() => { if(currentUser) await loadMessages(); }, 3000);
+        }
+        
+        async function loadMessages() {
+            if(!currentUser) return;
+            let res = await fetch(API_URL + '/messages?userId=' + currentUser);
+            let msgs = await res.json();
+            let html = '';
+            msgs.forEach(m => {
+                let cls = m.isAdmin ? 'admin-message' : 'user-message';
+                html += `<div class="message ${cls}"><div><div class="bubble">${escapeHtml(m.message)}</div><div class="time">${new Date(m.timestamp).toLocaleTimeString()}</div></div></div>`;
+            });
+            document.getElementById('messages').innerHTML = html || '<div style="padding:20px;text-align:center;">No messages</div>';
+            let msgsDiv = document.getElementById('messages');
+            msgsDiv.scrollTop = msgsDiv.scrollHeight;
+        }
+        
+        async function send() {
+            let input = document.getElementById('msgInput');
+            let msg = input.value.trim();
+            if(!msg || !currentUser) return;
+            await fetch(API_URL + '/messages', {
+                method: 'POST',
+                headers: {'Content-Type':'application/json'},
+                body: JSON.stringify({userId:currentUser, message:msg, sender:'Admin', isAdmin:true})
+            });
+            input.value = '';
+            await loadMessages();
+        }
+        
+        function escapeHtml(t) { return t.replace(/[&<>]/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;'}[m]; }); }
+        
+        loadUsers();
+        setInterval(loadUsers, 5000);
+    </script>
+</body>
+</html>
